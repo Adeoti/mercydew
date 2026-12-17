@@ -156,9 +156,7 @@
 
                     foreach ($classResults as $resultUpload) {
                         $subject = Subject::find($resultUpload->subject_id);
-                        $cardItems = is_array($resultUpload->card_items)
-                            ? $resultUpload->card_items
-                            : json_decode($resultUpload->card_items, true);
+                        $cardItems = $resultUpload->getFixedCardItems();
 
                         foreach ($cardItems as $studentId => $result) {
                             $student = User::find($studentId);
@@ -182,6 +180,11 @@
                             }
                         }
                     }
+
+                    // Hide students who have no score in any subject
+                    $students = array_filter($students, function ($studentData) {
+                        return \App\Models\ResultUpload::studentHasAnyScore($studentData['subjects'] ?? []);
+                    });
 
                     // Prepare total scores for ranking
                     $studentsWithScores = [];

@@ -53,6 +53,66 @@ class ResultUpload extends Model
     }
 
 
+    /**
+     * Lowest score for a subject, ignoring zero scores.
+     * A 0 means the student has no score in the subject, so it must never
+     * be reported as the "lowest". Falls back to 0 only if nobody has a score.
+     */
+    public static function lowestPositive(array $totals)
+    {
+        $positive = array_filter($totals, fn ($score) => is_numeric($score) && $score > 0);
+
+        return count($positive) > 0 ? min($positive) : 0;
+    }
+
+    /**
+     * True if the student has at least one non-zero score in the given subjects
+     * (each subject being the array built in the report card views).
+     */
+    public static function studentHasAnyScore(array $subjects): bool
+    {
+        foreach ($subjects as $subject) {
+            if (is_numeric($subject['total'] ?? null) && $subject['total'] > 0) {
+                return true;
+            }
+            foreach (($subject['scores'] ?? []) as $value) {
+                if (is_numeric($value) && (float) $value > 0) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Decoded card_items with the "lowest" value recalculated on the fly.
+     * This also corrects results that were saved earlier with a lowest of 0.
+     */
+    public function getFixedCardItems(): array
+    {
+        $items = is_array($this->card_items)
+            ? $this->card_items
+            : json_decode($this->card_items, true);
+
+        if (!is_array($items) || empty($items)) {
+            return [];
+        }
+
+        $totals = [];
+        foreach ($items as $studentId => $result) {
+            $totals[$studentId] = $result['total'] ?? 0;
+        }
+
+        $lowest = self::lowestPositive($totals);
+
+        foreach ($items as $studentId => $result) {
+            $items[$studentId]['lowest'] = $lowest;
+        }
+
+        return $items;
+    }
+
     public function creator()
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -129,14 +189,8 @@ class ResultUpload extends Model
         // Calculate average, highest, and lowest scores
         $averageScore = $this->calculateAverage($totalScores);
         $highestScoreStudent = array_search(max($totalScores), $totalScores);
-        // $lowestScoreStudent = array_search(min($totalScores), $totalScores);
-
-        // Filter out zero values before finding the minimum
-        $filteredScores = array_filter($totalScores, function ($score) {
-            return $score > 0;
-        });
-
-        $lowestScoreStudent = array_search(min($filteredScores), $totalScores); // Use filtered scores
+        // Lowest ignores zero scores (a 0 means no score in this subject)
+        $lowestScore = self::lowestPositive($totalScores);
 
 
 
@@ -161,7 +215,7 @@ class ResultUpload extends Model
         foreach ($processedData as $studentId => &$studentData) {
             $studentData['average'] = $averageScore;
             $studentData['highest'] = $processedData[$highestScoreStudent]['total'];
-            $studentData['lowest'] = $processedData[$lowestScoreStudent]['total'];
+            $studentData['lowest'] = $lowestScore;
 
             $studentData['position'] = $this->getPositionSuffix($positionMapping[$studentId]);
         }

@@ -180,7 +180,8 @@ class ManualEntryPage extends Page
         
         $average = count($totalScores) > 0 ? array_sum($totalScores) / count($totalScores) : 0;
         $highest = count($totalScores) > 0 ? max($totalScores) : 0;
-        $lowest = count($totalScores) > 0 ? min($totalScores) : 0;
+        // Ignore zero scores: a 0 means the student has no score in this subject
+        $lowest = \App\Models\ResultUpload::lowestPositive($totalScores);
         
         // Sort for positions
         arsort($totalScores);

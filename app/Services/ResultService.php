@@ -177,7 +177,8 @@ class ResultService
         
         $averageScore = $this->calculateAverage($totalScores);
         $highestScore = max($totalScores);
-        $lowestScore = min($totalScores);
+        // Ignore zero scores: a 0 means the student has no score in this subject
+        $lowestScore = ResultUpload::lowestPositive($totalScores);
         
         // Sort for positions
         arsort($totalScores);
